@@ -403,10 +403,11 @@ function submitForm() {
   btn.disabled = true;
   btn.innerHTML = '<div class="spinner"></div> A guardar...';
 
+  var tempoText = getActive("tempo");
   var payload = {
     colaborador : getActive("colaborador"),
     data        : data,
-    tempo       : getActive("tempo"),
+    tempo       : (tempoText === "1 Dia") ? 1 : 0.5,
     projectId   : projectId,
     projeto     : projectName,
     atividade   : getActive("atividade"),
@@ -453,7 +454,7 @@ function submitForm() {
 function showSummary(p) {
   document.getElementById("sum-projeto").textContent = p.projeto;
   document.getElementById("sum-colab").textContent   = p.colaborador;
-  document.getElementById("sum-tempo").textContent   = p.tempo;
+  document.getElementById("sum-tempo").textContent   = (p.tempo === 1) ? "1 Dia" : "½ Dia";
   document.getElementById("sum-data").textContent    = p.data.split("-").reverse().join("/");
   document.getElementById("summary-card").classList.add("visible");
 }

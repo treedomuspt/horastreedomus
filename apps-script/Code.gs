@@ -3,8 +3,6 @@
 // Google Apps Script — Backend
 // ══════════════════════════════════════════════════════
 
-// Configuração — define estes valores em: Apps Script → Projecto → Script Properties
-// Chaves: NOTION_TOKEN, NOTION_PROJECTS_DB, NOTION_HORAS_DB, SHEETS_ID
 var PROPS              = PropertiesService.getScriptProperties();
 var NOTION_TOKEN       = PROPS.getProperty("NOTION_TOKEN")       || "";
 var NOTION_PROJECTS_DB = PROPS.getProperty("NOTION_PROJECTS_DB") || "";
@@ -47,7 +45,6 @@ function doPost(e) {
 
 // ──────────────────────────────────────────────────────
 // CARREGAR PROJECTOS ACTIVOS DO NOTION
-// Retorna: { projects: [{id, name}] }
 // ──────────────────────────────────────────────────────
 function getProjectsData() {
   try {
@@ -96,15 +93,13 @@ function processHoras(payload) {
 // ──────────────────────────────────────────────────────
 function updateNotionHoras(payload) {
   var projectPageId = payload.projectId;
-  var tempo         = (payload.tempo === "1 Dia") ? 1 : 0.5;
+  var tempo         = parseFloat(payload.tempo) || 1;
 
-  // Mapear nome do colaborador → propriedade no Notion
   var colProp;
   if      (payload.colaborador === "Nuno Santos")  colProp = "Nuno";
   else if (payload.colaborador === "João Infante") colProp = "João";
   else { Logger.log("Colaborador desconhecido: " + payload.colaborador); return; }
 
-  // Procurar entrada existente para este projecto
   var queryUrl  = "https://api.notion.com/v1/databases/" + NOTION_HORAS_DB + "/query";
   var queryBody = {
     filter: {
@@ -117,7 +112,6 @@ function updateNotionHoras(payload) {
   var results   = queryResp.results || [];
 
   if (results.length > 0) {
-    // ── Actualizar entrada existente ──
     var page         = results[0];
     var currentValue = 0;
     if (page.properties[colProp] && page.properties[colProp].number !== null) {
@@ -133,13 +127,12 @@ function updateNotionHoras(payload) {
       { properties: updateProps }
     );
 
-    Logger.log("HORAS actualizado: " + payload.projeto + " | " + colProp + " → " + (currentValue + tempo));
+    Logger.log("HORAS actualizado: " + payload.projeto + " | " + colProp + " -> " + (currentValue + tempo));
 
   } else {
-    // ── Criar nova entrada ──
     var newProps = {};
     newProps["⬜ 01. PROJECTOS"] = { relation: [{ id: projectPageId }] };
-    newProps[colProp]            = { number: tempo };
+    newProps[colProp]                = { number: tempo };
 
     notionFetch(
       "https://api.notion.com/v1/pages",
@@ -153,6 +146,7 @@ function updateNotionHoras(payload) {
 
 // ──────────────────────────────────────────────────────
 // ADICIONAR LINHA AO GOOGLE SHEETS
+// Coluna E (Tempo) guarda valor numérico: 1 ou 0.5
 // ──────────────────────────────────────────────────────
 function addToGoogleSheets(payload) {
   var ss    = SpreadsheetApp.openById(SHEETS_ID);
@@ -165,12 +159,13 @@ function addToGoogleSheets(payload) {
     setupSheetHeaders(sheet);
   }
 
+  var dias = parseFloat(payload.tempo) || 1;
   sheet.appendRow([
     payload.data,
     payload.colaborador,
     payload.projeto,
     payload.atividade,
-    payload.tempo,
+    dias,
     payload.notas || ""
   ]);
 }
@@ -189,17 +184,14 @@ function setupSheetHeaders(sheet) {
   headerRange.setFontSize(11);
   sheet.setFrozenRows(1);
 
-  // Larguras das colunas
-  sheet.setColumnWidth(1, 110);  // Data
-  sheet.setColumnWidth(2, 150);  // Colaborador
-  sheet.setColumnWidth(3, 260);  // Projecto
-  sheet.setColumnWidth(4, 130);  // Actividade
-  sheet.setColumnWidth(5, 80);   // Tempo
-  sheet.setColumnWidth(6, 320);  // Notas
+  sheet.setColumnWidth(1, 110);
+  sheet.setColumnWidth(2, 150);
+  sheet.setColumnWidth(3, 260);
+  sheet.setColumnWidth(4, 130);
+  sheet.setColumnWidth(5, 80);
+  sheet.setColumnWidth(6, 320);
 }
 
-// Acção GET para formatar a sheet manualmente (chamar uma vez):
-// ?action=setupSheet
 function setupSheetOnly() {
   try {
     var ss    = SpreadsheetApp.openById(SHEETS_ID);
@@ -211,9 +203,9 @@ function setupSheetOnly() {
     }
     if (sheet.getLastRow() === 0) {
       setupSheetHeaders(sheet);
-      return { status: "ok", message: "Cabeçalhos adicionados" };
+      return { status: "ok", message: "Cabecalhos adicionados" };
     }
-    return { status: "ok", message: "Sheet já tem dados — nada alterado" };
+    return { status: "ok", message: "Sheet ja tem dados - nada alterado" };
   } catch (err) {
     return { status: "error", message: err.message };
   }
@@ -221,22 +213,22 @@ function setupSheetOnly() {
 
 // ──────────────────────────────────────────────────────
 // CRIAR SEPARADOR RESUMO NO GOOGLE SHEETS
-// Chamar uma vez: ?action=setupDashboard
+// Chamar uma vez: executar setupDashboard() no editor
+// Coluna E (Tempo) tem valores numéricos 1 ou 0.5
 // ──────────────────────────────────────────────────────
 function setupDashboard() {
   try {
     var ss = SpreadsheetApp.openById(SHEETS_ID);
 
-    // Apagar Resumo existente e recriar
     var old = ss.getSheetByName("Resumo");
     if (old) ss.deleteSheet(old);
     var sh = ss.insertSheet("Resumo", 0);
 
-    var verde   = "#1a3a2a";
-    var palido  = "#e8f5ee";
-    var bordas  = "#c8e6d8";
+    var verde  = "#1a3a2a";
+    var palido = "#e8f5ee";
+    var bordas = "#c8e6d8";
 
-    // ── Título ──────────────────────────────────────
+    // Título
     sh.getRange("A1:C1").merge()
       .setValue("RESUMO DE HORAS")
       .setBackground(verde).setFontColor("#ffffff")
@@ -244,7 +236,7 @@ function setupDashboard() {
       .setHorizontalAlignment("center").setVerticalAlignment("middle");
     sh.setRowHeight(1, 44);
 
-    // ── SECÇÃO 1: Por Projecto ───────────────────────
+    // SECÇÃO 1: Por Projecto
     sh.getRange("A3:C3").merge()
       .setValue("POR PROJECTO")
       .setBackground(palido).setFontColor(verde)
@@ -252,10 +244,9 @@ function setupDashboard() {
 
     sh.getRange("A4").setValue("Projecto:");
     sh.getRange("A5").setValue("Nuno Santos:");
-    sh.getRange("A6").setValue("João Infante:");
+    sh.getRange("A6").setValue("Joao Infante:");
     sh.getRange("A7").setValue("TOTAL:").setFontWeight("bold");
 
-    // Dropdown de projectos (valores únicos da coluna C da sheet Horas)
     var horasSheet = ss.getSheetByName("Horas");
     var projRule = SpreadsheetApp.newDataValidation()
       .requireValueInRange(horasSheet.getRange("C2:C5000"), true)
@@ -263,18 +254,16 @@ function setupDashboard() {
       .build();
     sh.getRange("B4").setDataValidation(projRule).setBackground("#f7f9f8");
 
-    // Fórmulas — "1 Dia"→1, qualquer outro valor não vazio→0.5 (evita problemas com ½)
-    var diasExpr = "IF(Horas!$E$2:$E$5000=\"1 Dia\",1,IF(Horas!$E$2:$E$5000<>\"\",0.5,0))";
     sh.getRange("B5").setFormula(
-      "=IF(B4=\"\",\"\",SUMPRODUCT((Horas!$C$2:$C$5000=B4)*(Horas!$B$2:$B$5000=\"Nuno Santos\")*" + diasExpr + "))");
+      '=IF(B4="","",SUMIFS(Horas!$E$2:$E$5000,Horas!$C$2:$C$5000,B4,Horas!$B$2:$B$5000,"Nuno Santos"))');
     sh.getRange("B6").setFormula(
-      "=IF(B4=\"\",\"\",SUMPRODUCT((Horas!$C$2:$C$5000=B4)*(Horas!$B$2:$B$5000=\"João Infante\")*" + diasExpr + "))");
-    sh.getRange("B7").setFormula("=IF(B4=\"\",\"\",B5+B6)")
+      '=IF(B4="","",SUMIFS(Horas!$E$2:$E$5000,Horas!$C$2:$C$5000,B4,Horas!$B$2:$B$5000,"João Infante"))');
+    sh.getRange("B7").setFormula('=IF(B4="","",B5+B6)')
       .setFontWeight("bold").setBackground(palido);
 
-    sh.getRange("B5:B7").setNumberFormat("0.0 \"dias\"");
+    sh.getRange("B5:B7").setNumberFormat('0.0 "dias"');
 
-    // ── SECÇÃO 2: Por Colaborador ────────────────────
+    // SECÇÃO 2: Por Colaborador
     sh.getRange("A9:C9").merge()
       .setValue("POR COLABORADOR")
       .setBackground(palido).setFontColor(verde)
@@ -289,32 +278,27 @@ function setupDashboard() {
     sh.getRange("B10").setDataValidation(colabRule).setBackground("#f7f9f8");
 
     sh.getRange("B11").setFormula(
-      "=IF(B10=\"\",\"\",SUMPRODUCT((Horas!$B$2:$B$5000=B10)*" + diasExpr + "))")
-      .setNumberFormat("0.0 \"dias\"");
+      '=IF(B10="","",SUMIFS(Horas!$E$2:$E$5000,Horas!$B$2:$B$5000,B10))')
+      .setNumberFormat('0.0 "dias"');
 
-    // ── SECÇÃO 3: Tabela Geral (pivot automático) ────
+    // SECÇÃO 3: Tabela Geral
     sh.getRange("A13:C13").merge()
       .setValue("TABELA GERAL")
       .setBackground(palido).setFontColor(verde)
       .setFontSize(11).setFontWeight("bold");
 
-    // QUERY com pivot dinâmico: linhas = projectos, colunas = colaboradores
     sh.getRange("A14").setFormula(
-      "=IFERROR(QUERY({Horas!C2:C5000,IF(Horas!E2:E5000=\"1 Dia\",1,IF(Horas!E2:E5000<>\"\",0.5,0)),Horas!B2:B5000},\"SELECT Col1, SUM(Col2) WHERE Col1 <> '' GROUP BY Col1 PIVOT Col3\",0),\"Sem dados ainda\")");
-
-    // Cabeçalho da tabela geral (será preenchido pelo QUERY, mas formatamos a área)
+      '=IFERROR(QUERY(Horas!A:F,"SELECT C, SUM(E) WHERE C <> \'\' GROUP BY C PIVOT B",1),"Sem dados ainda")');
     sh.getRange("A14").setFontWeight("bold");
 
-    // ── FORMATAÇÃO GERAL ─────────────────────────────
+    // Formatação geral
     sh.setColumnWidth(1, 200);
     sh.setColumnWidth(2, 140);
     sh.setColumnWidth(3, 140);
 
-    // Bordas nas secções
     sh.getRange("A4:B7").setBorder(true, true, true, true, false, false, bordas, SpreadsheetApp.BorderStyle.SOLID);
     sh.getRange("A10:B11").setBorder(true, true, true, true, false, false, bordas, SpreadsheetApp.BorderStyle.SOLID);
 
-    // Labels em bold
     sh.getRange("A4:A7").setFontWeight("bold");
     sh.getRange("A10:A11").setFontWeight("bold");
 
