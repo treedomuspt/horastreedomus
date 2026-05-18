@@ -263,8 +263,8 @@ function setupDashboard() {
       .build();
     sh.getRange("B4").setDataValidation(projRule).setBackground("#f7f9f8");
 
-    // Fórmulas — converte "1 Dia"→1 e "½ Dia"→0.5 inline
-    var diasExpr = "IF(Horas!$E$2:$E$5000=\"1 Dia\",1,IF(Horas!$E$2:$E$5000=\"½ Dia\",0.5,0))";
+    // Fórmulas — "1 Dia"→1, qualquer outro valor não vazio→0.5 (evita problemas com ½)
+    var diasExpr = "IF(Horas!$E$2:$E$5000=\"1 Dia\",1,IF(Horas!$E$2:$E$5000<>\"\",0.5,0))";
     sh.getRange("B5").setFormula(
       "=IF(B4=\"\",\"\",SUMPRODUCT((Horas!$C$2:$C$5000=B4)*(Horas!$B$2:$B$5000=\"Nuno Santos\")*" + diasExpr + "))");
     sh.getRange("B6").setFormula(
@@ -300,7 +300,7 @@ function setupDashboard() {
 
     // QUERY com pivot dinâmico: linhas = projectos, colunas = colaboradores
     sh.getRange("A14").setFormula(
-      "=IFERROR(QUERY({Horas!C2:C5000,IF(Horas!E2:E5000=\"1 Dia\",1,IF(Horas!E2:E5000=\"½ Dia\",0.5,0)),Horas!B2:B5000},\"SELECT Col1, SUM(Col2) WHERE Col1 <> '' GROUP BY Col1 PIVOT Col3\",0),\"Sem dados ainda\")");
+      "=IFERROR(QUERY({Horas!C2:C5000,IF(Horas!E2:E5000=\"1 Dia\",1,IF(Horas!E2:E5000<>\"\",0.5,0)),Horas!B2:B5000},\"SELECT Col1, SUM(Col2) WHERE Col1 <> '' GROUP BY Col1 PIVOT Col3\",0),\"Sem dados ainda\")");
 
     // Cabeçalho da tabela geral (será preenchido pelo QUERY, mas formatamos a área)
     sh.getRange("A14").setFontWeight("bold");
