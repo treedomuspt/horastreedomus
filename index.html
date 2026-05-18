@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>Treedomus — Registo de Horas</title>
+<style>
+  /* ── RESET & BASE ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green-dark:  #1a3a2a;
+    --green-mid:   #2d6a4f;
+    --green-light: #4caf82;
+    --green-pale:  #e8f5ee;
+    --bg:          #f4f6f4;
+    --surface:     #ffffff;
+    --border:      #e0e6e2;
+    --text:        #1a2a22;
+    --muted:       #6b7f74;
+    --red-bg:      #fceaea;
+    --red-text:    #a32d2d;
+    --red-border:  #e24b4a;
+    --radius-sm:   10px;
+    --radius-md:   14px;
+    --radius-lg:   18px;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--green-dark); padding: 18px 20px 14px;
+    display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { width: 38px; height: 38px; flex-shrink: 0; }
+  .header-text h1 { color: #fff; font-size: 16px; font-weight: 600; }
+  .header-text p  { color: #7ec4a0; font-size: 11px; margin-top: 1px; }
+
+  /* ── FORM ── */
+  .form-body { padding: 14px 14px 110px; display: flex; flex-direction: column; gap: 10px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 13px 15px;
+  }
+  .label {
+    font-size: 10px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .7px;
+    margin-bottom: 7px; display: flex; align-items: center; gap: 5px;
+  }
+  .label svg { width: 14px; height: 14px; color: var(--green-light); flex-shrink: 0; }
+  .label .badge {
+    margin-left: auto; font-size: 9px; background: var(--green-pale);
+    color: var(--green-dark); padding: 2px 7px; border-radius: 20px; font-weight: 700;
+    text-transform: none; letter-spacing: 0;
+  }
+
+  input[type="date"] {
+    width: 100%; border: none; background: transparent; font-size: 15px;
+    color: var(--text); outline: none; font-family: inherit;
+  }
+
+  /* ── SEGMENT PILLS ── */
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    padding: 7px 14px; border-radius: 20px; font-size: 13px;
+    border: 1px solid var(--border); background: #f7f9f8;
+    color: var(--muted); cursor: pointer; transition: all .15s;
+    white-space: nowrap; font-family: inherit;
+  }
+  .pill.active { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
+
+  /* ── SELECT ── */
+  .select-wrap { position: relative; }
+  .select-wrap::after {
+    content: ""; position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+    width: 0; height: 0; border-left: 5px solid transparent;
+    border-right: 5px solid transparent; border-top: 6px solid var(--muted);
+    pointer-events: none;
+  }
+  select {
+    width: 100%; border: none; background: transparent; font-size: 15px;
+    color: var(--text); outline: none; font-family: inherit; cursor: pointer;
+    -webkit-appearance: none; appearance: none; padding-right: 20px;
+  }
+  select option { color: var(--text); }
+
+  /* ── TEXTAREA ── */
+  textarea {
+    width: 100%; border: none; background: transparent; font-size: 14px;
+    color: var(--text); outline: none; font-family: inherit; resize: none;
+    min-height: 80px; line-height: 1.6;
+  }
+  textarea::placeholder { color: #b0bdb7; }
+
+  /* ── FOOTER BUTTON ── */
+  .footer {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding: 12px 14px; padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  #btn-submit {
+    width: 100%; padding: 15px; border-radius: var(--radius-md);
+    background: var(--green-dark); color: #fff; font-size: 15px;
+    font-weight: 600; border: none; cursor: pointer; font-family: inherit;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: opacity .15s;
+  }
+  #btn-submit:disabled { opacity: .55; }
+
+  /* ── SPINNER ── */
+  .spinner {
+    width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.3);
+    border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--green-dark); color: #fff; padding: 10px 20px;
+    border-radius: 20px; font-size: 13px; font-weight: 500;
+    opacity: 0; transition: all .2s; pointer-events: none; z-index: 999;
+    white-space: nowrap; max-width: calc(100vw - 28px); text-align: center;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.error { background: var(--red-text); }
+
+  /* ── SUMMARY CARD ── */
+  .summary-card {
+    background: var(--green-pale); border: 1px solid var(--green-light);
+    border-radius: var(--radius-md); padding: 12px 15px;
+    display: none; gap: 8px; flex-direction: column;
+  }
+  .summary-card.visible { display: flex; }
+  .summary-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .summary-row .key { color: var(--muted); }
+  .summary-row .val { color: var(--green-dark); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <svg class="logo" viewBox="0 0 38 38" fill="none">
+    <circle cx="19" cy="19" r="18" fill="#2d6a4f"/>
+    <path d="M19 8 C14 8 10 12 10 17 C10 22 14 24 17 25 L17 30 L21 30 L21 25 C24 24 28 22 28 17 C28 12 24 8 19 8Z" fill="#4caf82"/>
+    <circle cx="19" cy="17" r="4" fill="#1a3a2a"/>
+  </svg>
+  <div class="header-text">
+    <h1>Registo de Horas</h1>
+    <p>Treedomus PT</p>
+  </div>
+</div>
+
+<!-- FORM -->
+<div class="form-body">
+
+  <!-- Colaborador -->
+  <div class="card">
+    <div class="label">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+        <circle cx="12" cy="7" r="4"/>
+      </svg>
+      Colaborador
+    </div>
+    <div class="pills" id="g-colaborador">
+      <button class="pill active" onclick="pick('colaborador',this)">Nuno Santos</button>
+      <button class="pill" onclick="pick('colaborador',this)">João Infante</button>
+    </div>
+  </div>
+
+  <!-- Data -->
+  <div class="card">
+    <div class="label">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+        <line x1="16" y1="2" x2="16" y2="6"/>
+        <line x1="8" y1="2" x2="8" y2="6"/>
+        <line x1="3" y1="10" x2="21" y2="10"/>
+      </svg>
+      Data
+    </div>
+    <input type="date" id="f-data"/>
+  </div>
+
+  <!-- Tempo -->
+  <div class="card">
+    <div class="label">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <polyline points="12,6 12,12 16,14"/>
+      </svg>
+      Tempo
+    </div>
+    <div class="pills" id="g-tempo">
+      <button class="pill active" onclick="pick('tempo',this)">1 Dia</button>
+      <button class="pill" onclick="pick('tempo',this)">½ Dia</button>
+    </div>
+  </div>
+
+  <!-- Projecto -->
+  <div class="card">
+    <div class="label">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+      </svg>
+      Projecto
+      <span class="badge" id="notion-status">A carregar...</span>
+    </div>
+    <div class="select-wrap">
+      <select id="f-projeto" onchange="onProjectoChanged(this)">
+        <option value="">— A carregar projectos —</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Actividade -->
+  <div class="card">
+    <div class="label">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="22,12 18,12 15,21 9,3 6,12 2,12"/>
+      </svg>
+      Actividade
+    </div>
+    <div class="pills" id="g-atividade">
+      <button class="pill" onclick="pick('atividade',this)">Treedomus</button>
+      <button class="pill" onclick="pick('atividade',this)">Empreitadas</button>
+      <button class="pill active" onclick="pick('atividade',this)">Arquitectura</button>
+      <button class="pill" onclick="pick('atividade',this)">Mobiliário</button>
+    </div>
+  </div>
+
+  <!-- Notas -->
+  <div class="card">
+    <div class="label">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14,2 14,8 20,8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+      Notas
+    </div>
+    <textarea id="f-notas" placeholder="Descreve o trabalho realizado..."></textarea>
+  </div>
+
+  <!-- Resumo (visível depois de submeter) -->
+  <div class="summary-card" id="summary-card">
+    <div class="summary-row">
+      <span class="key">Último registo</span>
+      <span class="val" id="sum-projeto">—</span>
+    </div>
+    <div class="summary-row">
+      <span class="key">Colaborador</span>
+      <span class="val" id="sum-colab">—</span>
+    </div>
+    <div class="summary-row">
+      <span class="key">Tempo</span>
+      <span class="val" id="sum-tempo">—</span>
+    </div>
+    <div class="summary-row">
+      <span class="key">Data</span>
+      <span class="val" id="sum-data">—</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- FOOTER BUTTON -->
+<div class="footer">
+  <button id="btn-submit" onclick="submitForm()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+      <polyline points="20,6 9,17 4,12"/>
+      <path d="M22 12v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+    </svg>
+    Registar Horas
+  </button>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"><span id="toast-msg"></span></div>
+
+<script>
+// ── CONFIGURAÇÃO ── substitui pelo URL do teu Apps Script depois de o publicar
+var APPS_SCRIPT_URL = "COLE_AQUI_O_URL_DO_APPS_SCRIPT";
+
+// ── INIT ──
+(function() {
+  var today = new Date();
+  var yyyy = today.getFullYear();
+  var mm   = String(today.getMonth()+1).padStart(2,"0");
+  var dd   = String(today.getDate()).padStart(2,"0");
+  document.getElementById("f-data").value = yyyy+"-"+mm+"-"+dd;
+  loadNotionProjects();
+})();
+
+// ══════════════════════════════════════════════════════
+// CARREGAR PROJECTOS DO NOTION
+// ══════════════════════════════════════════════════════
+function loadNotionProjects() {
+  var status = document.getElementById("notion-status");
+  var select = document.getElementById("f-projeto");
+
+  if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL === "COLE_AQUI_O_URL_DO_APPS_SCRIPT") {
+    status.textContent = "Apps Script não configurado";
+    status.style.color = "#e24b4a";
+    select.innerHTML = '<option value="">— Configura o Apps Script —</option>';
+    return;
+  }
+
+  fetch(APPS_SCRIPT_URL + "?action=getProjects")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      select.innerHTML = '<option value="">— Seleccionar projecto —</option>';
+      if (data.projects && data.projects.length > 0) {
+        data.projects.forEach(function(p) {
+          var opt = document.createElement("option");
+          opt.value = p.id;
+          opt.textContent = p.name;
+          opt.dataset.name = p.name;
+          opt.dataset.prefix = (p.name.split("_")[0] || "") + "_";
+          select.appendChild(opt);
+        });
+        status.textContent = data.projects.length + " projectos activos";
+        status.style.color = "#4caf82";
+      } else {
+        select.innerHTML = '<option value="">Sem projectos activos</option>';
+        status.textContent = "0 projectos";
+        status.style.color = "#6b7f74";
+      }
+    })
+    .catch(function(err) {
+      console.error("Erro projectos:", err);
+      status.textContent = "Erro ao carregar";
+      status.style.color = "#e24b4a";
+    });
+}
+
+// ══════════════════════════════════════════════════════
+// AUTO-SELECCIONAR ACTIVIDADE POR PREFIXO DO PROJECTO
+// ══════════════════════════════════════════════════════
+function onProjectoChanged(sel) {
+  var opt = sel.options[sel.selectedIndex];
+  if (!opt || !opt.value) return;
+  var prefix = opt.dataset.prefix || "";
+
+  var atividade = null;
+  if      (prefix === "ARQ_") atividade = "Arquitectura";
+  else if (prefix === "00_")  atividade = "Treedomus";
+  else if (prefix === "EMP_") atividade = "Empreitadas";
+  else if (prefix === "MOB_") atividade = "Mobiliário";
+
+  if (atividade) {
+    var btns = document.querySelectorAll("#g-atividade .pill");
+    btns.forEach(function(b) {
+      if (b.textContent.trim() === atividade) pick("atividade", b);
+    });
+    showToast("Actividade: " + atividade, false);
+  }
+}
+
+// ══════════════════════════════════════════════════════
+// PILLS
+// ══════════════════════════════════════════════════════
+function pick(group, btn) {
+  document.querySelectorAll("#g-"+group+" .pill").forEach(function(b) {
+    b.classList.remove("active");
+  });
+  btn.classList.add("active");
+}
+
+function getActive(group) {
+  var el = document.querySelector("#g-"+group+" .pill.active");
+  return el ? el.textContent.trim() : "";
+}
+
+// ══════════════════════════════════════════════════════
+// SUBMETER
+// ══════════════════════════════════════════════════════
+function submitForm() {
+  var data      = document.getElementById("f-data").value;
+  var projEl    = document.getElementById("f-projeto");
+  var projectId = projEl.value;
+  var opt       = projEl.options[projEl.selectedIndex];
+  var projectName = (opt && opt.dataset.name) ? opt.dataset.name : (opt ? opt.textContent : "");
+
+  if (!data)      { showToast("Preenche a data", true); return; }
+  if (!projectId) { showToast("Selecciona um projecto", true); return; }
+
+  if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL === "COLE_AQUI_O_URL_DO_APPS_SCRIPT") {
+    showToast("Configura o URL do Apps Script primeiro", true);
+    return;
+  }
+
+  var btn = document.getElementById("btn-submit");
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> A guardar...';
+
+  var payload = {
+    colaborador : getActive("colaborador"),
+    data        : data,
+    tempo       : getActive("tempo"),
+    projectId   : projectId,
+    projeto     : projectName,
+    atividade   : getActive("atividade"),
+    notas       : document.getElementById("f-notas").value.trim()
+  };
+
+  // Iframe + form para contornar CORS com Google Apps Script
+  var iframeName = "hidden-submit-" + Date.now();
+  var iframe = document.createElement("iframe");
+  iframe.name = iframeName;
+  iframe.style.display = "none";
+  document.body.appendChild(iframe);
+
+  var form = document.createElement("form");
+  form.method = "POST";
+  form.action = APPS_SCRIPT_URL;
+  form.target = iframeName;
+  form.style.display = "none";
+
+  var input = document.createElement("input");
+  input.type  = "hidden";
+  input.name  = "data";
+  input.value = JSON.stringify(payload);
+  form.appendChild(input);
+  document.body.appendChild(form);
+
+  function onSuccess() {
+    btn.disabled = false;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><polyline points="20,6 9,17 4,12"/><path d="M22 12v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Registar Horas';
+    showToast("✓ Horas registadas com sucesso!", false);
+    showSummary(payload);
+    resetForm();
+    try { document.body.removeChild(iframe); document.body.removeChild(form); } catch(e){}
+  }
+
+  iframe.onload = function() { clearTimeout(fallbackTimer); onSuccess(); };
+  var fallbackTimer = setTimeout(onSuccess, 12000);
+  form.submit();
+}
+
+// ══════════════════════════════════════════════════════
+// RESUMO DO ÚLTIMO REGISTO
+// ══════════════════════════════════════════════════════
+function showSummary(p) {
+  document.getElementById("sum-projeto").textContent = p.projeto;
+  document.getElementById("sum-colab").textContent   = p.colaborador;
+  document.getElementById("sum-tempo").textContent   = p.tempo;
+  document.getElementById("sum-data").textContent    = p.data.split("-").reverse().join("/");
+  document.getElementById("summary-card").classList.add("visible");
+}
+
+// ══════════════════════════════════════════════════════
+// RESET
+// ══════════════════════════════════════════════════════
+function resetForm() {
+  var today = new Date();
+  var yyyy = today.getFullYear();
+  var mm   = String(today.getMonth()+1).padStart(2,"0");
+  var dd   = String(today.getDate()).padStart(2,"0");
+  document.getElementById("f-data").value  = yyyy+"-"+mm+"-"+dd;
+  document.getElementById("f-notas").value = "";
+  document.getElementById("f-projeto").selectedIndex = 0;
+
+  // reset colaborador e tempo para 1º item; actividade para Arquitectura
+  ["colaborador","tempo"].forEach(function(g) {
+    var btns = document.querySelectorAll("#g-"+g+" .pill");
+    btns.forEach(function(b,i) { b.classList.toggle("active", i===0); });
+  });
+  // reset actividade para Arquitectura (3º item)
+  var atvBtns = document.querySelectorAll("#g-atividade .pill");
+  atvBtns.forEach(function(b) { b.classList.remove("active"); });
+  if (atvBtns[2]) atvBtns[2].classList.add("active");
+}
+
+// ══════════════════════════════════════════════════════
+// TOAST
+// ══════════════════════════════════════════════════════
+var toastTimer = null;
+function showToast(msg, isError) {
+  var t = document.getElementById("toast");
+  document.getElementById("toast-msg").textContent = msg;
+  t.classList.toggle("error", !!isError);
+  t.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3500);
+}
+</script>
+</body>
+</html>
