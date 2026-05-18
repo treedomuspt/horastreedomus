@@ -93,7 +93,7 @@ function processHoras(payload) {
 // ──────────────────────────────────────────────────────
 function updateNotionHoras(payload) {
   var projectPageId = payload.projectId;
-  var tempo         = parseFloat(payload.tempo) || 1;
+  var tempo         = (payload.tempo === 1 || payload.tempo === "1 Dia") ? 1 : 0.5;
 
   var colProp;
   if      (payload.colaborador === "Nuno Santos")  colProp = "Nuno";
@@ -159,7 +159,7 @@ function addToGoogleSheets(payload) {
     setupSheetHeaders(sheet);
   }
 
-  var dias = parseFloat(payload.tempo) || 1;
+  var dias = (payload.tempo === 1 || payload.tempo === "1 Dia") ? 1 : 0.5;
   sheet.appendRow([
     payload.data,
     payload.colaborador,
