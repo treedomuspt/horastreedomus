@@ -23,6 +23,8 @@ function doGet(e) {
     result = getProjectsData();
   } else if (action === "setupSheet") {
     result = setupSheetOnly();
+  } else if (action === "setupDashboard") {
+    result = setupDashboard();
   } else {
     result = { status: "ok", message: "Treedomus Horas API" };
   }
@@ -81,7 +83,11 @@ function getProjectsData() {
 // PROCESSAR REGISTO DE HORAS
 // ──────────────────────────────────────────────────────
 function processHoras(payload) {
-  updateNotionHoras(payload);
+  try {
+    updateNotionHoras(payload);
+  } catch (err) {
+    Logger.log("Notion error (continuando para Sheets): " + err.message);
+  }
   addToGoogleSheets(payload);
 }
 
@@ -209,6 +215,112 @@ function setupSheetOnly() {
     }
     return { status: "ok", message: "Sheet já tem dados — nada alterado" };
   } catch (err) {
+    return { status: "error", message: err.message };
+  }
+}
+
+// ──────────────────────────────────────────────────────
+// CRIAR SEPARADOR RESUMO NO GOOGLE SHEETS
+// Chamar uma vez: ?action=setupDashboard
+// ──────────────────────────────────────────────────────
+function setupDashboard() {
+  try {
+    var ss = SpreadsheetApp.openById(SHEETS_ID);
+
+    // Apagar Resumo existente e recriar
+    var old = ss.getSheetByName("Resumo");
+    if (old) ss.deleteSheet(old);
+    var sh = ss.insertSheet("Resumo", 0);
+
+    var verde   = "#1a3a2a";
+    var palido  = "#e8f5ee";
+    var bordas  = "#c8e6d8";
+
+    // ── Título ──────────────────────────────────────
+    sh.getRange("A1:C1").merge()
+      .setValue("RESUMO DE HORAS")
+      .setBackground(verde).setFontColor("#ffffff")
+      .setFontSize(15).setFontWeight("bold")
+      .setHorizontalAlignment("center").setVerticalAlignment("middle");
+    sh.setRowHeight(1, 44);
+
+    // ── SECÇÃO 1: Por Projecto ───────────────────────
+    sh.getRange("A3:C3").merge()
+      .setValue("POR PROJECTO")
+      .setBackground(palido).setFontColor(verde)
+      .setFontSize(11).setFontWeight("bold");
+
+    sh.getRange("A4").setValue("Projecto:");
+    sh.getRange("A5").setValue("Nuno Santos:");
+    sh.getRange("A6").setValue("João Infante:");
+    sh.getRange("A7").setValue("TOTAL:").setFontWeight("bold");
+
+    // Dropdown de projectos (valores únicos da coluna C da sheet Horas)
+    var horasSheet = ss.getSheetByName("Horas");
+    var projRule = SpreadsheetApp.newDataValidation()
+      .requireValueInRange(horasSheet.getRange("C2:C5000"), true)
+      .setAllowInvalid(false)
+      .build();
+    sh.getRange("B4").setDataValidation(projRule).setBackground("#f7f9f8");
+
+    // Fórmulas — converte "1 Dia"→1 e "½ Dia"→0.5 inline
+    var diasExpr = "IF(Horas!$E$2:$E$5000=\"1 Dia\",1,IF(Horas!$E$2:$E$5000=\"½ Dia\",0.5,0))";
+    sh.getRange("B5").setFormula(
+      "=IF(B4=\"\",\"\",SUMPRODUCT((Horas!$C$2:$C$5000=B4)*(Horas!$B$2:$B$5000=\"Nuno Santos\")*" + diasExpr + "))");
+    sh.getRange("B6").setFormula(
+      "=IF(B4=\"\",\"\",SUMPRODUCT((Horas!$C$2:$C$5000=B4)*(Horas!$B$2:$B$5000=\"João Infante\")*" + diasExpr + "))");
+    sh.getRange("B7").setFormula("=IF(B4=\"\",\"\",B5+B6)")
+      .setFontWeight("bold").setBackground(palido);
+
+    sh.getRange("B5:B7").setNumberFormat("0.0 \"dias\"");
+
+    // ── SECÇÃO 2: Por Colaborador ────────────────────
+    sh.getRange("A9:C9").merge()
+      .setValue("POR COLABORADOR")
+      .setBackground(palido).setFontColor(verde)
+      .setFontSize(11).setFontWeight("bold");
+
+    sh.getRange("A10").setValue("Colaborador:");
+    sh.getRange("A11").setValue("Total dias:");
+
+    var colabRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(["Nuno Santos", "João Infante"], true)
+      .build();
+    sh.getRange("B10").setDataValidation(colabRule).setBackground("#f7f9f8");
+
+    sh.getRange("B11").setFormula(
+      "=IF(B10=\"\",\"\",SUMPRODUCT((Horas!$B$2:$B$5000=B10)*" + diasExpr + "))")
+      .setNumberFormat("0.0 \"dias\"");
+
+    // ── SECÇÃO 3: Tabela Geral (pivot automático) ────
+    sh.getRange("A13:C13").merge()
+      .setValue("TABELA GERAL")
+      .setBackground(palido).setFontColor(verde)
+      .setFontSize(11).setFontWeight("bold");
+
+    // QUERY com pivot dinâmico: linhas = projectos, colunas = colaboradores
+    sh.getRange("A14").setFormula(
+      "=IFERROR(QUERY({Horas!C2:C5000,IF(Horas!E2:E5000=\"1 Dia\",1,IF(Horas!E2:E5000=\"½ Dia\",0.5,0)),Horas!B2:B5000},\"SELECT Col1, SUM(Col2) WHERE Col1 <> '' GROUP BY Col1 PIVOT Col3\",0),\"Sem dados ainda\")");
+
+    // Cabeçalho da tabela geral (será preenchido pelo QUERY, mas formatamos a área)
+    sh.getRange("A14").setFontWeight("bold");
+
+    // ── FORMATAÇÃO GERAL ─────────────────────────────
+    sh.setColumnWidth(1, 200);
+    sh.setColumnWidth(2, 140);
+    sh.setColumnWidth(3, 140);
+
+    // Bordas nas secções
+    sh.getRange("A4:B7").setBorder(true, true, true, true, false, false, bordas, SpreadsheetApp.BorderStyle.SOLID);
+    sh.getRange("A10:B11").setBorder(true, true, true, true, false, false, bordas, SpreadsheetApp.BorderStyle.SOLID);
+
+    // Labels em bold
+    sh.getRange("A4:A7").setFontWeight("bold");
+    sh.getRange("A10:A11").setFontWeight("bold");
+
+    return { status: "ok", message: "Dashboard criado com sucesso" };
+  } catch (err) {
+    Logger.log("setupDashboard error: " + err.message);
     return { status: "error", message: err.message };
   }
 }
